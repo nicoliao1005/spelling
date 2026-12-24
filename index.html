@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>英文單字拼字測驗</title>
+<meta name="claude:search" content="Kids English spelling quiz. Paste a word list, the page randomly picks 10 words, and children type the letters to spell each word with sound and Chinese hints. Shows score and wrong words at the end.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fff8ec;--card:#fff;--ink:#3b2f2f;--sub:#8a7a6a;--main:#ff8a3d;--ok:#2fb36b;--bad:#e5484d;--box:#ffe9c9;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d1a17;--card:#2a2622;--ink:#f3ebe0;--sub:#a99b8a;--box:#3a332b}}
+:root[data-theme="dark"]{--bg:#1d1a17;--card:#2a2622;--ink:#f3ebe0;--sub:#a99b8a;--box:#3a332b}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Nunito","PingFang TC","Microsoft JhengHei",sans-serif;min-height:100vh}
+.wrap{max-width:640px;margin:0 auto;padding:20px 16px}
+h1{font-size:26px;margin:8px 0 4px}
+.card{background:var(--card);border-radius:20px;padding:20px;box-shadow:0 4px 14px rgba(0,0,0,.08);margin-top:14px}
+textarea{width:100%;box-sizing:border-box;height:200px;border:2px solid var(--box);border-radius:12px;padding:10px;font-size:16px;background:var(--bg);color:var(--ink);font-family:inherit}
+button{font-family:inherit;font-size:18px;border:0;border-radius:14px;padding:12px 20px;background:var(--main);color:#fff;cursor:pointer;font-weight:700}
+button.alt{background:var(--box);color:var(--ink)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.sub{color:var(--sub);font-size:14px}
+.bar{height:10px;background:var(--box);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--main);width:0;transition:width .3s}
+.meaning{font-size:30px;text-align:center;margin:18px 0 6px;font-weight:800}
+.speak{display:block;margin:0 auto;font-size:28px;padding:10px 22px}
+.boxes{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:22px 0;cursor:text}
+.b{width:44px;height:56px;border-radius:10px;background:var(--box);display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:800;border-bottom:4px solid var(--main)}
+.b.fix{background:transparent;border:0;width:20px}
+.b.ok{border-color:var(--ok);color:var(--ok)}
+.b.bad{border-color:var(--bad);color:var(--bad)}
+.shake{animation:sh .4s}
+@keyframes sh{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+#inp{position:absolute;opacity:0;pointer-events:none;left:-999px}
+.msg{min-height:28px;text-align:center;font-size:20px;font-weight:700}
+.score{font-size:56px;text-align:center;font-weight:800;color:var(--main);margin:6px 0}
+.hide{display:none}
+li{margin:6px 0;font-size:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🔤 單字拼字挑戰</h1>
+
+<div id="setup" class="card">
+  <b>貼上單字表</b>
+  <div class="sub" style="margin:6px 0 10px">每行一個單字，後面可加中文意思（用逗號或空白隔開），例如：<br>apple 蘋果　／　ice cream, 冰淇淋　／　banana</div>
+  <textarea id="list" placeholder="apple 蘋果&#10;banana 香蕉&#10;elephant 大象"></textarea>
+  <div class="row">
+    <button id="start">開始測驗（隨機 10 題）</button>
+  </div>
+  <div class="sub" id="cnt" style="margin-top:10px"></div>
+</div>
+
+<div id="quiz" class="card hide">
+  <div class="sub" id="prog"></div>
+  <div class="bar"><i id="barfill"></i></div>
+  <div class="meaning" id="meaning"></div>
+  <button class="speak alt" id="spk" aria-label="播放發音">🔊</button>
+  <div class="row" style="justify-content:center;margin-top:10px">
+    <select id="voice" aria-label="選擇英文語音" style="max-width:220px;font-size:14px;padding:6px;border-radius:8px"></select>
+    <select id="rate" aria-label="語速" style="font-size:14px;padding:6px;border-radius:8px"><option value="0.6">慢速</option><option value="0.8" selected>正常</option><option value="1">較快</option></select>
+  </div>
+  <div class="boxes" id="boxes"></div>
+  <input id="inp" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <div class="msg" id="msg"></div>
+  <div class="row" style="justify-content:center">
+    <button id="check">✔ 檢查</button>
+    
+    <button class="alt" id="skip">跳過</button>
+  </div>
+</div>
+
+<div id="result" class="card hide">
+  <div style="text-align:center;font-size:22px">測驗完成！</div>
+  <div class="score" id="score"></div>
+  <div id="wrongbox"></div>
+  <div class="row" style="justify-content:center">
+    <button id="again">🎲 再抽 10 題</button>
+    <button class="alt" id="redo">只練習答錯的</button>
+    <button class="alt" id="back">修改單字表</button>
+  </div>
+</div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let words=[],pool=[],idx=0,tries=0,hints=0,correct=0,wrong=[],cur=null,letters='',locked=false;
+
+try{const s=localStorage.getItem('spellList');if(s)$('list').value=s}catch(e){}
+
+function parse(txt){
+  const out=[];
+  txt.split(/\n/).forEach(l=>{
+    l=l.trim();if(!l)return;
+    const m=l.match(/^([A-Za-z][A-Za-z' \-]*?)\s*(?:[,，:：\t]|\s(?=[^\sA-Za-z])|$)\s*(.*)$/);
+    if(m&&m[1].trim())out.push({w:m[1].trim(),zh:m[2].trim()});
+  });
+  return out;
+}
+function updCnt(){words=parse($('list').value);$('cnt').textContent=words.length?`目前共 ${words.length} 個單字`:''}
+$('list').addEventListener('input',updCnt);updCnt();
+
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function show(id){['setup','quiz','result'].forEach(x=>$(x).classList.toggle('hide',x!==id))}
+
+function begin(list){
+  pool=shuffle(list).slice(0,10);idx=0;correct=0;wrong=[];
+  show('quiz');next();
+}
+$('start').onclick=()=>{
+  updCnt();
+  if(!words.length){alert('請先貼上單字表');return}
+  try{localStorage.setItem('spellList',$('list').value)}catch(e){}
+  begin(words);
+};
+
+let voices=[];
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+function vscore(v){let s=0;if(/^en[-_]US/i.test(v.lang))s+=5;if(/Google US|Samantha|Aria|Jenny|Ava|Allison|Natural|Enhanced|Premium/i.test(v.name))s+=3;if(v.localService)s+=1;return s}
+function loadVoices(){
+  if(!window.speechSynthesis)return;
+  voices=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)).sort((a,b)=>vscore(b)-vscore(a));
+  const sel=$('voice');
+  if(!voices.length){sel.innerHTML='<option>找不到英文語音</option>';return}
+  const saved=ls('spellVoice');
+  sel.innerHTML=voices.map(v=>`<option value="${v.name}">${v.name} (${v.lang})</option>`).join('');
+  sel.value=voices.some(v=>v.name===saved)?saved:voices[0].name;
+}
+if(window.speechSynthesis){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
+$('voice').onchange=()=>{ls('spellVoice',$('voice').value);speak()};
+$('rate').onchange=()=>speak();
+function speak(){
+  if(!window.speechSynthesis||!cur)return;
+  speechSynthesis.cancel();
+  setTimeout(()=>{
+    const u=new SpeechSynthesisUtterance(cur.w);
+    const v=voices.find(x=>x.name===$('voice').value);
+    if(v){u.voice=v;u.lang=v.lang}else{u.lang='en-US'}
+    u.rate=parseFloat($('rate').value);
+    speechSynthesis.speak(u);
+  },60);
+}
+$('spk').onclick=()=>{speak();$('inp').focus()};
+
+function next(){
+  if(idx>=pool.length)return finish();
+  cur=pool[idx];tries=0;hints=0;locked=false;
+  letters=cur.w.replace(/[^A-Za-z]/g,'').toLowerCase();
+  $('inp').value='';$('inp').maxLength=letters.length;
+  $('meaning').textContent=cur.zh||'聽發音，拼出單字';
+  $('prog').textContent=`第 ${idx+1} / ${pool.length} 題`;
+  $('barfill').style.width=(idx/pool.length*100)+'%';
+  $('msg').textContent='';
+  render();speak();$('inp').focus();
+}
+
+function render(state){
+  const typed=$('inp').value.toLowerCase();let k=0;
+  $('boxes').innerHTML=[...cur.w].map(ch=>{
+    if(!/[A-Za-z]/.test(ch))return `<div class="b fix">${ch===' '?'':ch}</div>`;
+    const c=typed[k++]||'';
+    return `<div class="b ${state||''}">${c.toUpperCase()}</div>`;
+  }).join('');
+}
+$('inp').addEventListener('input',e=>{
+  e.target.value=e.target.value.replace(/[^A-Za-z]/g,'');
+  if(!locked)render();
+});
+$('boxes').onclick=()=>$('inp').focus();
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!$('quiz').classList.contains('hide')){e.preventDefault();locked?advance():check()}
+});
+
+function check(){
+  if(locked)return;
+  const v=$('inp').value.toLowerCase();
+  if(!v){$('msg').textContent='先輸入字母喔！';return}
+  if(v===letters){
+    if(tries===0&&hints===0)correct++;
+    else if(tries>0||hints>0)wrong.push(cur);
+    render('ok');$('msg').style.color='var(--ok)';$('msg').textContent='🎉 答對了！';
+    lock();
+  }else{
+    tries++;
+    $('boxes').classList.remove('shake');void $('boxes').offsetWidth;$('boxes').classList.add('shake');
+    if(tries>=2){
+      wrong.push(cur);
+      $('inp').value=letters;render('bad');
+      $('msg').style.color='var(--bad)';$('msg').textContent='正確答案是：'+cur.w;
+      lock();
+    }else{
+      $('msg').style.color='var(--bad)';$('msg').textContent='再試一次，你可以的！';
+    }
+  }
+}
+function lock(){locked=true;$('check').textContent='下一題 ➜'}
+function advance(){idx++;$('check').textContent='✔ 檢查';next()}
+$('check').onclick=()=>locked?advance():check();
+$('skip').onclick=()=>{
+  if(locked){advance();return}
+  wrong.push(cur);$('inp').value=letters;render('bad');
+  $('msg').style.color='var(--bad)';$('msg').textContent='正確答案是：'+cur.w;lock();
+};
+
+function finish(){
+  $('barfill').style.width='100%';
+  show('result');
+  $('score').textContent=`${correct} / ${pool.length}`;
+  const uniq=[...new Set(wrong)];
+  $('wrongbox').innerHTML=uniq.length
+    ?`<b>需要再練習：</b><ul>${uniq.map(x=>`<li>${x.w} ${x.zh?'— '+x.zh:''}</li>`).join('')}</ul>`
+    :'<div style="text-align:center;font-size:20px">太棒了，全部一次答對！🌟</div>';
+  $('redo').classList.toggle('hide',!uniq.length);
+  window._wrong=uniq;
+}
+$('again').onclick=()=>begin(words);
+$('redo').onclick=()=>begin(window._wrong);
+$('back').onclick=()=>show('setup');
+</script>
+</body>
+</html>
